@@ -31,7 +31,8 @@ struct AlbumsView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 ArtworkView(track: album.tracks.first(where: { $0.hasArtwork }) ?? album.tracks.first,
-                                            size: 160, corner: 10)
+                                            size: 160, corner: 12)
+                                    .shadow(color: Color.black.opacity(0.2), radius: 6, y: 3)
                                 Text(album.name)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(Color.primary)
@@ -95,6 +96,9 @@ struct AlbumDetailView: View {
                                  isPlaying: player.isPlaying)
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        TrackContextMenu(track: track)
+                    }
                 }
             }
         }

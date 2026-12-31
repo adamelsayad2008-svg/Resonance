@@ -47,6 +47,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var sleepTimerEnd: Date?
 
     let clock = PlaybackClock()
+    let spectrum = SpectrumModel()
+    var onTrackStarted: ((Track) -> Void)?
     var currentTime: Double {
         get { clock.time }
         set { clock.time = newValue }
@@ -109,6 +111,8 @@ final class PlayerController: ObservableObject {
     private let eq = AVAudioUnitEQ(numberOfBands: 10)
     private let timePitch = AVAudioUnitTimePitch()
     private let chainFormat = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+    private let analyzer = SpectrumAnalyzer()
+    private var tapInstalled = false
 
     private var files: [AVAudioFile?] = [nil, nil]
     private var segmentStart: [Double] = [0, 0]
@@ -124,6 +128,9 @@ final class PlayerController: ObservableObject {
     private var resumeAfterInterruption = false
 
     init() {
+        analyzer.onUpdate = { [weak self] bands in
+            DispatchQueue.main.async { self?.spectrum.bands = bands }
+        }
         setupEngine()
         setupRemoteCommands()
         setupObservers()
@@ -382,6 +389,20 @@ final class PlayerController: ObservableObject {
         }
     }
 
+    /// Turns the live spectrum on or off (only needed while the visualizer is on screen).
+    func setVisualizerActive(_ on: Bool) {
+        if on && !tapInstalled {
+            timePitch.installTap(onBus: 0, bufferSize: 1024, format: chainFormat) { [weak self] buffer, _ in
+                self?.analyzer.process(buffer)
+            }
+            tapInstalled = true
+        } else if !on && tapInstalled {
+            timePitch.removeTap(onBus: 0)
+            tapInstalled = false
+            spectrum.reset()
+        }
+    }
+
     func setSleepTimer(minutes: Int) {
         sleepTimerEnd = minutes > 0 ? Date().addingTimeInterval(Double(minutes) * 60) : nil
     }
@@ -427,6 +448,7 @@ final class PlayerController: ObservableObject {
                     players[active].play()
                     isPlaying = true
                     startTimer()
+                    onTrackStarted?(t)
                 } else {
                     isPlaying = false
                 }
@@ -482,6 +504,7 @@ final class PlayerController: ObservableObject {
         fadeDuration = min(crossfade, remaining)
         queueIndex = idx
         setCurrent(track)
+        onTrackStarted?(track)
     }
 
     private func finishFade() {

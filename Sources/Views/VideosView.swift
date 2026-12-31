@@ -6,6 +6,7 @@ struct VideosView: View {
     @EnvironmentObject var player: PlayerController
     @Binding var showPlayer: Bool
     @State private var videoTrack: Track?
+    @ObservedObject private var theme = ThemeStore.shared
 
     var body: some View {
         NavigationStack {
@@ -14,7 +15,7 @@ struct VideosView: View {
                     VStack(spacing: 12) {
                         Image(systemName: "play.rectangle")
                             .font(.system(size: 52))
-                            .foregroundStyle(Color.pink)
+                            .foregroundStyle(theme.color)
                         Text("No videos yet").font(.title3.weight(.semibold))
                         Text("Import an MP4, M4V or MOV file from the Songs tab (+ button) and it will show up here.")
                             .font(.subheadline)

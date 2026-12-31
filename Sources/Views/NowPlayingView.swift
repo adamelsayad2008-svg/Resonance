@@ -1,49 +1,43 @@
 import SwiftUI
 
+enum PlayerMode {
+    case artwork, lyrics, visualizer
+}
+
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerController
     @EnvironmentObject var library: LibraryStore
-    @State private var showLyrics = false
+    @ObservedObject private var theme = ThemeStore.shared
+    @State private var mode: PlayerMode = .artwork
     @State private var showSound = false
     @State private var showQueue = false
-    @State private var background: Color = Color.pink.opacity(0.6)
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [background, Color.black], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
+        VStack(spacing: 18) {
+            Capsule()
+                .fill(Color.white.opacity(0.35))
+                .frame(width: 40, height: 5)
+                .padding(.top, 10)
 
-            VStack(spacing: 18) {
-                Capsule()
-                    .fill(Color.white.opacity(0.35))
-                    .frame(width: 40, height: 5)
-                    .padding(.top, 10)
-
-                GeometryReader { geo in
-                    if showLyrics {
-                        LyricsView()
-                    } else {
-                        ArtworkView(track: player.current,
-                                    size: max(min(geo.size.width, geo.size.height), 50),
-                                    corner: 16)
-                            .shadow(radius: 24, y: 12)
-                            .scaleEffect(player.isPlaying ? 1.0 : 0.86)
-                            .animation(.spring(response: 0.4, dampingFraction: 0.7), value: player.isPlaying)
-                            .frame(width: geo.size.width, height: geo.size.height)
-                    }
-                }
-
-                titleRow
-                SeekBar()
-                controls
-                bottomBar
+            GeometryReader { geo in
+                content(geo)
             }
-            .padding(.horizontal, 28)
-            .padding(.bottom, 16)
+
+            titleRow
+            SeekBar()
+            controls
+            bottomBar
         }
+        .padding(.horizontal, 26)
+        .padding(.bottom, 14)
+        .background { backdrop }
         .preferredColorScheme(.dark)
-        .onAppear { updateBackground() }
-        .onChange(of: player.current?.id) { _ in updateBackground() }
+        .onChange(of: mode) { newMode in
+            player.setVisualizerActive(newMode == .visualizer)
+        }
+        .onDisappear {
+            player.setVisualizerActive(false)
+        }
         .sheet(isPresented: $showSound) {
             NavigationStack {
                 SoundSettingsView()
@@ -62,6 +56,58 @@ struct NowPlayingView: View {
         }
     }
 
+    // MARK: pieces
+
+    private var backdrop: some View {
+        GeometryReader { geo in
+            ZStack {
+                if let t = player.current, let img = ArtworkStore.image(for: t, maxPixel: 200) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .scaleEffect(1.5)
+                        .blur(radius: 50)
+                        .clipped()
+                } else {
+                    LinearGradient(colors: [theme.color.opacity(0.7), Color.black],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                Color.black.opacity(0.38)
+                LinearGradient(colors: [Color.clear, Color.black.opacity(0.55)],
+                               startPoint: .center, endPoint: .bottom)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .ignoresSafeArea()
+    }
+
+    @ViewBuilder
+    private func content(_ geo: GeometryProxy) -> some View {
+        switch mode {
+        case .lyrics:
+            LyricsView()
+        case .visualizer:
+            VStack(spacing: 20) {
+                ArtworkView(track: player.current,
+                            size: max(min(geo.size.width, geo.size.height * 0.6), 60),
+                            corner: 16)
+                    .shadow(radius: 20, y: 10)
+                SpectrumView(model: player.spectrum)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        case .artwork:
+            ArtworkView(track: player.current,
+                        size: max(min(geo.size.width, geo.size.height), 60),
+                        corner: 18)
+                .shadow(color: Color.black.opacity(0.45), radius: 28, y: 14)
+                .scaleEffect(player.isPlaying ? 1.0 : 0.86)
+                .animation(.spring(response: 0.45, dampingFraction: 0.7), value: player.isPlaying)
+                .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+
     private var titleRow: some View {
         HStack {
             VStack(alignment: .leading, spacing: 4) {
@@ -70,18 +116,20 @@ struct NowPlayingView: View {
                     .lineLimit(1)
                 Text(player.current?.artist ?? "")
                     .font(.title3)
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .foregroundStyle(Color.white.opacity(0.7))
                     .lineLimit(1)
             }
             Spacer()
             if let t = player.current {
                 let fav = library.tracks.first(where: { $0.id == t.id })?.isFavorite ?? t.isFavorite
                 Button {
+                    Haptics.tap()
                     library.toggleFavorite(t)
                 } label: {
                     Image(systemName: fav ? "heart.fill" : "heart")
                         .font(.title2)
-                        .foregroundStyle(fav ? Color.pink : Color.white)
+                        .foregroundStyle(fav ? theme.color : Color.white)
+                        .frame(width: 44, height: 44)
                 }
             }
         }
@@ -93,26 +141,42 @@ struct NowPlayingView: View {
             Button { player.toggleShuffle() } label: {
                 Image(systemName: "shuffle")
                     .font(.title3)
-                    .foregroundStyle(player.shuffle ? Color.pink : Color.white.opacity(0.7))
+                    .foregroundStyle(player.shuffle ? theme.color : Color.white.opacity(0.7))
+                    .frame(width: 44, height: 44)
             }
             Spacer()
-            Button { player.previous() } label: {
+            Button {
+                Haptics.tap()
+                player.previous()
+            } label: {
                 Image(systemName: "backward.fill").font(.system(size: 30))
             }
             Spacer()
-            Button { player.togglePlayPause() } label: {
-                Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                    .font(.system(size: 76))
+            Button {
+                Haptics.tap()
+                player.togglePlayPause()
+            } label: {
+                ZStack {
+                    Circle().fill(Color.white).frame(width: 74, height: 74)
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 30))
+                        .foregroundStyle(Color.black)
+                        .offset(x: player.isPlaying ? 0 : 2)
+                }
             }
             Spacer()
-            Button { player.next() } label: {
+            Button {
+                Haptics.tap()
+                player.next()
+            } label: {
                 Image(systemName: "forward.fill").font(.system(size: 30))
             }
             Spacer()
             Button { player.cycleRepeat() } label: {
                 Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
                     .font(.title3)
-                    .foregroundStyle(player.repeatMode == .off ? Color.white.opacity(0.7) : Color.pink)
+                    .foregroundStyle(player.repeatMode == .off ? Color.white.opacity(0.7) : theme.color)
+                    .frame(width: 44, height: 44)
             }
         }
         .foregroundStyle(Color.white)
@@ -120,9 +184,14 @@ struct NowPlayingView: View {
 
     private var bottomBar: some View {
         HStack {
-            Button { showLyrics.toggle() } label: {
-                Image(systemName: showLyrics ? "quote.bubble.fill" : "quote.bubble")
-                    .foregroundStyle(showLyrics ? Color.pink : Color.white)
+            Button { toggle(.lyrics) } label: {
+                Image(systemName: mode == .lyrics ? "quote.bubble.fill" : "quote.bubble")
+                    .foregroundStyle(mode == .lyrics ? theme.color : Color.white)
+            }
+            Spacer()
+            Button { toggle(.visualizer) } label: {
+                Image(systemName: "waveform")
+                    .foregroundStyle(mode == .visualizer ? theme.color : Color.white)
             }
             Spacer()
             Button { showSound = true } label: {
@@ -138,15 +207,11 @@ struct NowPlayingView: View {
         }
         .font(.title3)
         .foregroundStyle(Color.white)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
     }
 
-    private func updateBackground() {
-        if let t = player.current, let img = ArtworkStore.image(for: t, maxPixel: 120) {
-            background = Color(uiColor: ArtworkStore.averageColor(of: img)).opacity(0.85)
-        } else {
-            background = Color.pink.opacity(0.6)
-        }
+    private func toggle(_ target: PlayerMode) {
+        mode = (mode == target) ? .artwork : target
     }
 }
 
@@ -182,7 +247,7 @@ struct SeekBar: View {
             }
             .font(.caption2)
             .monospacedDigit()
-            .foregroundStyle(Color.white.opacity(0.6))
+            .foregroundStyle(Color.white.opacity(0.65))
         }
     }
 }

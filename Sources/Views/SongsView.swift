@@ -1,5 +1,19 @@
 import SwiftUI
 
+enum SongSort: String, CaseIterable, Identifiable {
+    case title, artist, recent, duration
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .title: return "Title"
+        case .artist: return "Artist"
+        case .recent: return "Recently Added"
+        case .duration: return "Duration"
+        }
+    }
+}
+
 struct SongsView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: PlayerController
@@ -7,15 +21,31 @@ struct SongsView: View {
     @Binding var showImporter: Bool
     @State private var search = ""
     @State private var favoritesOnly = false
+    @AppStorage("songSort") private var sortRaw = SongSort.title.rawValue
 
-    private var filtered: [Track] {
+    private var displayed: [Track] {
         var list = library.audio
         if favoritesOnly { list = list.filter { $0.isFavorite } }
-        if search.isEmpty { return list }
-        return list.filter {
-            $0.title.localizedCaseInsensitiveContains(search)
-                || $0.artist.localizedCaseInsensitiveContains(search)
-                || $0.album.localizedCaseInsensitiveContains(search)
+        if !search.isEmpty {
+            list = list.filter {
+                $0.title.localizedCaseInsensitiveContains(search)
+                    || $0.artist.localizedCaseInsensitiveContains(search)
+                    || $0.album.localizedCaseInsensitiveContains(search)
+            }
+        }
+        switch SongSort(rawValue: sortRaw) ?? .title {
+        case .title:
+            return list.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case .artist:
+            return list.sorted {
+                let c = $0.artist.localizedCaseInsensitiveCompare($1.artist)
+                if c != .orderedSame { return c == .orderedAscending }
+                return $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }
+        case .recent:
+            return list.sorted { ($0.addedAt ?? Date.distantPast) > ($1.addedAt ?? Date.distantPast) }
+        case .duration:
+            return list.sorted { $0.duration < $1.duration }
         }
     }
 
@@ -25,10 +55,13 @@ struct SongsView: View {
                 if library.audio.isEmpty {
                     EmptyLibraryView(showImporter: $showImporter, busy: library.isBusy)
                 } else {
+                    let list = displayed
                     List {
-                        ForEach(Array(filtered.enumerated()), id: \.element.id) { index, track in
+                        PlayShuffleHeader(tracks: list)
+                            .listRowSeparator(.hidden)
+                        ForEach(Array(list.enumerated()), id: \.element.id) { index, track in
                             Button {
-                                player.play(filtered, startAt: index)
+                                player.play(list, startAt: index)
                             } label: {
                                 TrackRow(track: track,
                                          isCurrent: player.current?.id == track.id,
@@ -41,7 +74,7 @@ struct SongsView: View {
                                 } label: {
                                     Label("Favorite", systemImage: "heart")
                                 }
-                                .tint(Color.pink)
+                                .tint(ThemeStore.shared.color)
                             }
                             .swipeActions(edge: .trailing) {
                                 Button(role: .destructive) {
@@ -51,15 +84,7 @@ struct SongsView: View {
                                 }
                             }
                             .contextMenu {
-                                Button { player.playNext(track) } label: {
-                                    Label("Play Next", systemImage: "text.insert")
-                                }
-                                Button { player.addToQueue(track) } label: {
-                                    Label("Add to Queue", systemImage: "text.append")
-                                }
-                                Button { library.toggleFavorite(track) } label: {
-                                    Label(track.isFavorite ? "Unfavorite" : "Favorite", systemImage: "heart")
-                                }
+                                TrackContextMenu(track: track)
                             }
                         }
                     }
@@ -72,16 +97,16 @@ struct SongsView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
-                        Button {
-                            player.playShuffled(filtered)
-                        } label: {
-                            Label("Shuffle All", systemImage: "shuffle")
+                        Picker("Sort by", selection: $sortRaw) {
+                            ForEach(SongSort.allCases) { option in
+                                Text(option.label).tag(option.rawValue)
+                            }
                         }
                         Toggle(isOn: $favoritesOnly) {
                             Label("Favorites only", systemImage: "heart")
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "line.3.horizontal.decrease.circle")
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {

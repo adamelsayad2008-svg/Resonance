@@ -33,6 +33,7 @@ struct Track: Identifiable, Codable, Hashable {
     var hasArtwork: Bool
     var lyrics: String?
     var isFavorite: Bool
+    var addedAt: Date?
 
     var url: URL { Paths.documents.appendingPathComponent(fileName) }
     var artworkURL: URL { Paths.artwork.appendingPathComponent("\(id.uuidString).jpg") }

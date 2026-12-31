@@ -14,6 +14,7 @@ struct VerticalSlider: View {
 
 struct SoundSettingsView: View {
     @EnvironmentObject var player: PlayerController
+    @ObservedObject private var theme = ThemeStore.shared
 
     var body: some View {
         ScrollView {
@@ -29,7 +30,7 @@ struct SoundSettingsView: View {
                             ForEach(EQPreset.all) { preset in
                                 Button(preset.name) { player.apply(preset: preset) }
                                     .buttonStyle(.bordered)
-                                    .tint(player.eqPreset == preset.name ? Color.pink : Color.gray)
+                                    .tint(player.eqPreset == preset.name ? theme.color : Color.gray)
                             }
                         }
                     }

@@ -23,6 +23,13 @@ final class LibraryStore: ObservableObject {
     var audio: [Track] { tracks.filter { $0.kind == .audio } }
     var videos: [Track] { tracks.filter { $0.kind == .video } }
 
+    /// Looks up tracks by id, in the given order, skipping ones that no longer exist.
+    func tracks(for ids: [UUID]) -> [Track] {
+        var byID: [UUID: Track] = [:]
+        for t in tracks { byID[t.id] = t }
+        return ids.compactMap { byID[$0] }
+    }
+
     // MARK: persistence
 
     private func load() {
@@ -202,7 +209,7 @@ final class LibraryStore: ObservableObject {
         }
 
         return Track(id: id, fileName: rel, title: title, artist: artist, album: album,
-                     duration: duration, kind: kind, hasArtwork: hasArt, lyrics: lyrics, isFavorite: false)
+                     duration: duration, kind: kind, hasArtwork: hasArt, lyrics: lyrics, isFavorite: false, addedAt: Date())
     }
 
     // MARK: editing

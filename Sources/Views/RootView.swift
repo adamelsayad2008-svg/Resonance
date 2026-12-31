@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: PlayerController
+    @EnvironmentObject var playlists: PlaylistStore
+    @ObservedObject private var theme = ThemeStore.shared
     @State private var showPlayer = false
     @State private var showImporter = false
     @State private var importMessage: String?
@@ -11,6 +13,8 @@ struct RootView: View {
         TabView {
             SongsView(showPlayer: $showPlayer, showImporter: $showImporter)
                 .tabItem { Label("Songs", systemImage: "music.note") }
+            PlaylistsView(showPlayer: $showPlayer)
+                .tabItem { Label("Playlists", systemImage: "music.note.list") }
             AlbumsView(showPlayer: $showPlayer)
                 .tabItem { Label("Albums", systemImage: "square.stack") }
             VideosView(showPlayer: $showPlayer)
@@ -18,7 +22,14 @@ struct RootView: View {
             SettingsView(showPlayer: $showPlayer, showImporter: $showImporter)
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
-        .tint(Color.pink)
+        .tint(theme.color)
+        .preferredColorScheme(theme.scheme)
+        .onAppear {
+            let store = playlists
+            player.onTrackStarted = { track in
+                store.recordPlay(track)
+            }
+        }
         .sheet(isPresented: $showPlayer) {
             NowPlayingView()
                 .environmentObject(player)
