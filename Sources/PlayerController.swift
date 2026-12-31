@@ -91,20 +91,29 @@ final class PlayerController: ObservableObject {
     @Published var hapticsEnabled: Bool = PlayerController.stored("hapticsOn", false) {
         didSet {
             UserDefaults.standard.set(hapticsEnabled, forKey: "hapticsOn")
-            updateTap()
+            if hapticsEnabled, let t = current, t.kind == .audio {
+                musicHaptics.setTrack(id: t.id, url: t.url)
+            }
             syncHaptics()
+        }
+    }
+    /// Seconds. Positive delays the vibration, negative makes it earlier.
+    @Published var hapticsOffset: Double = PlayerController.stored("hapticsOffset", 0.0) {
+        didSet {
+            UserDefaults.standard.set(hapticsOffset, forKey: "hapticsOffset")
+            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode, offset: hapticsOffset)
         }
     }
     @Published var hapticsStrength: Float = PlayerController.stored("hapticsStrength", Float(0.7)) {
         didSet {
             UserDefaults.standard.set(hapticsStrength, forKey: "hapticsStrength")
-            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode)
+            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode, offset: hapticsOffset)
         }
     }
-    @Published var hapticsMode: HapticMode = HapticMode(rawValue: PlayerController.stored("hapticsMode", 0)) ?? .bassOnly {
+    @Published var hapticsMode: HapticMode = HapticMode(rawValue: PlayerController.stored("hapticsMode", 2)) ?? .beatsOnly {
         didSet {
             UserDefaults.standard.set(hapticsMode.rawValue, forKey: "hapticsMode")
-            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode)
+            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode, offset: hapticsOffset)
         }
     }
     @Published var pitchSemitones: Float = PlayerController.stored("pitch", Float(0)) {
@@ -157,10 +166,7 @@ final class PlayerController: ObservableObject {
                 self.spectrum.bands = bands
             }
         }
-        analyzer.onLevels = { [weak self] bass, full in
-            self?.musicHaptics.update(bass: bass, full: full)
-        }
-        musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode)
+        musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode, offset: hapticsOffset)
         setupEngine()
         setupRemoteCommands()
         setupObservers()
@@ -259,6 +265,9 @@ final class PlayerController: ObservableObject {
 
     private func setCurrent(_ track: Track) {
         current = track
+        if hapticsEnabled && track.kind == .audio {
+            musicHaptics.setTrack(id: track.id, url: track.url)
+        }
         if let f = files[active] {
             duration = Double(f.length) / f.processingFormat.sampleRate
         } else {
@@ -428,7 +437,7 @@ final class PlayerController: ObservableObject {
 
     /// The audio analysis tap is shared by the visualizer and the music haptics.
     private func updateTap() {
-        let want = visualizerOn || hapticsEnabled
+        let want = visualizerOn
         if want && !tapInstalled {
             timePitch.installTap(onBus: 0, bufferSize: 1024, format: chainFormat) { [weak self] buffer, _ in
                 self?.analyzer.process(buffer)
@@ -579,6 +588,9 @@ final class PlayerController: ObservableObject {
     private func tick() {
         guard current != nil, isPlaying else { return }
         currentTime = min(max(position(of: active), 0), duration)
+        if hapticsEnabled {
+            musicHaptics.sync(position: currentTime, rate: speed)
+        }
 
         if let start = fadeStart, let out = outgoing {
             let p = min(1.0, Date().timeIntervalSince(start) / max(fadeDuration, 0.01))

@@ -26,13 +26,13 @@ struct SoundSettingsView: View {
                         .font(.headline)
                         .disabled(!MusicHaptics.supported)
                     Text(MusicHaptics.supported
-                         ? "Your iPhone taps and rumbles with the bass and beat. Needs System Haptics on (Settings → Sounds & Haptics)."
+                         ? "Taps follow the kick drum and beat of each song. The first time a song plays it is analyzed for a second or two. Needs System Haptics on (Settings → Sounds & Haptics)."
                          : "This device doesn't support haptics.")
                         .font(.caption)
                         .foregroundStyle(Color.secondary)
                     if player.hapticsEnabled {
                         Picker("Style", selection: $player.hapticsMode) {
-                            ForEach(HapticMode.allCases) { mode in
+                            ForEach(HapticMode.ordered) { mode in
                                 Text(mode.label).tag(mode)
                             }
                         }
@@ -46,6 +46,18 @@ struct SoundSettingsView: View {
                         Slider(value: Binding(get: { Double(player.hapticsStrength) },
                                               set: { player.hapticsStrength = Float($0) }),
                                in: 0.2...1.0)
+                        HStack {
+                            Text("Timing")
+                            Spacer()
+                            Text(String(format: "%+.0f ms", player.hapticsOffset * 1000))
+                                .foregroundStyle(Color.secondary)
+                            Button("Reset") { player.hapticsOffset = 0 }
+                                .font(.caption)
+                        }
+                        Slider(value: $player.hapticsOffset, in: -0.3...0.4)
+                        Text("If the taps come after the sound, move Timing to the left. If they come before, move it right.")
+                            .font(.caption)
+                            .foregroundStyle(Color.secondary)
                     }
                 }
 
