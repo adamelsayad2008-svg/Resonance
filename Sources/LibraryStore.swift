@@ -39,8 +39,10 @@ final class LibraryStore: ObservableObject {
 
     // MARK: import
 
-    func importFiles(_ urls: [URL]) async {
+    @discardableResult
+    func importFiles(_ urls: [URL]) async -> Int {
         isBusy = true
+        var copied = 0
         let docs = Paths.documents.standardizedFileURL.path
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -75,10 +77,11 @@ final class LibraryStore: ObservableObject {
                     return nil
                 }
             }.value
-            _ = destination
+            if destination != nil { copied += 1 }
         }
         await scan()
         isBusy = false
+        return copied
     }
 
     // MARK: scanning
