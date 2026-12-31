@@ -37,7 +37,9 @@ final class PlaybackClock: ObservableObject {
 final class PlayerController: ObservableObject {
     // MARK: published state
     @Published private(set) var current: Track?
-    @Published private(set) var isPlaying = false
+    @Published private(set) var isPlaying = false {
+        didSet { syncHaptics() }
+    }
     @Published private(set) var duration: Double = 0
     @Published private(set) var queue: [Track] = []
     @Published private(set) var queueIndex = 0
@@ -86,6 +88,25 @@ final class PlayerController: ObservableObject {
             updateNowPlaying()
         }
     }
+    @Published var hapticsEnabled: Bool = PlayerController.stored("hapticsOn", false) {
+        didSet {
+            UserDefaults.standard.set(hapticsEnabled, forKey: "hapticsOn")
+            updateTap()
+            syncHaptics()
+        }
+    }
+    @Published var hapticsStrength: Float = PlayerController.stored("hapticsStrength", Float(0.7)) {
+        didSet {
+            UserDefaults.standard.set(hapticsStrength, forKey: "hapticsStrength")
+            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode)
+        }
+    }
+    @Published var hapticsMode: HapticMode = HapticMode(rawValue: PlayerController.stored("hapticsMode", 0)) ?? .bassOnly {
+        didSet {
+            UserDefaults.standard.set(hapticsMode.rawValue, forKey: "hapticsMode")
+            musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode)
+        }
+    }
     @Published var pitchSemitones: Float = PlayerController.stored("pitch", Float(0)) {
         didSet {
             UserDefaults.standard.set(pitchSemitones, forKey: "pitch")
@@ -113,6 +134,8 @@ final class PlayerController: ObservableObject {
     private let chainFormat = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
     private let analyzer = SpectrumAnalyzer()
     private var tapInstalled = false
+    private var visualizerOn = false
+    private let musicHaptics = MusicHaptics()
 
     private var files: [AVAudioFile?] = [nil, nil]
     private var segmentStart: [Double] = [0, 0]
@@ -129,11 +152,19 @@ final class PlayerController: ObservableObject {
 
     init() {
         analyzer.onUpdate = { [weak self] bands in
-            DispatchQueue.main.async { self?.spectrum.bands = bands }
+            DispatchQueue.main.async {
+                guard let self = self, self.visualizerOn else { return }
+                self.spectrum.bands = bands
+            }
         }
+        analyzer.onLevels = { [weak self] bass, full in
+            self?.musicHaptics.update(bass: bass, full: full)
+        }
+        musicHaptics.configure(strength: hapticsStrength, mode: hapticsMode)
         setupEngine()
         setupRemoteCommands()
         setupObservers()
+        updateTap()
     }
 
     private func setupEngine() {
@@ -391,16 +422,27 @@ final class PlayerController: ObservableObject {
 
     /// Turns the live spectrum on or off (only needed while the visualizer is on screen).
     func setVisualizerActive(_ on: Bool) {
-        if on && !tapInstalled {
+        visualizerOn = on
+        updateTap()
+    }
+
+    /// The audio analysis tap is shared by the visualizer and the music haptics.
+    private func updateTap() {
+        let want = visualizerOn || hapticsEnabled
+        if want && !tapInstalled {
             timePitch.installTap(onBus: 0, bufferSize: 1024, format: chainFormat) { [weak self] buffer, _ in
                 self?.analyzer.process(buffer)
             }
             tapInstalled = true
-        } else if !on && tapInstalled {
+        } else if !want && tapInstalled {
             timePitch.removeTap(onBus: 0)
             tapInstalled = false
             spectrum.reset()
         }
+    }
+
+    private func syncHaptics() {
+        musicHaptics.setRunning(hapticsEnabled && isPlaying)
     }
 
     func setSleepTimer(minutes: Int) {

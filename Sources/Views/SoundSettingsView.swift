@@ -20,6 +20,37 @@ struct SoundSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
 
+                // Feel the music (haptics)
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle("Feel the Music", isOn: $player.hapticsEnabled)
+                        .font(.headline)
+                        .disabled(!MusicHaptics.supported)
+                    Text(MusicHaptics.supported
+                         ? "Your iPhone taps and rumbles with the bass and beat. Needs System Haptics on (Settings → Sounds & Haptics)."
+                         : "This device doesn't support haptics.")
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
+                    if player.hapticsEnabled {
+                        Picker("Style", selection: $player.hapticsMode) {
+                            ForEach(HapticMode.allCases) { mode in
+                                Text(mode.label).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        HStack {
+                            Text("Strength")
+                            Spacer()
+                            Text(String(format: "%.0f%%", player.hapticsStrength * 100))
+                                .foregroundStyle(Color.secondary)
+                        }
+                        Slider(value: Binding(get: { Double(player.hapticsStrength) },
+                                              set: { player.hapticsStrength = Float($0) }),
+                               in: 0.2...1.0)
+                    }
+                }
+
+                Divider()
+
                 // Equalizer
                 VStack(alignment: .leading, spacing: 14) {
                     Toggle("Equalizer", isOn: $player.eqEnabled)

@@ -19,6 +19,7 @@ final class SpectrumAnalyzer {
     private var window: [Float]
     private var smoothed: [Float]
     var onUpdate: (([Float]) -> Void)?
+    var onLevels: ((Float, Float) -> Void)?
 
     init() {
         var w = [Float](repeating: 0, count: 1024)
@@ -36,8 +37,10 @@ final class SpectrumAnalyzer {
         guard let channel = buffer.floatChannelData?[0], Int(buffer.frameLength) >= n else { return }
         let half = n / 2
 
+        // use the most recent samples in the buffer (keeps haptics closer to what you hear)
+        let latest = channel + (Int(buffer.frameLength) - n)
         var windowed = [Float](repeating: 0, count: n)
-        vDSP_vmul(channel, 1, window, 1, &windowed, 1, vDSP_Length(n))
+        vDSP_vmul(latest, 1, window, 1, &windowed, 1, vDSP_Length(n))
 
         var real = [Float](repeating: 0, count: half)
         var imag = [Float](repeating: 0, count: half)
@@ -57,6 +60,7 @@ final class SpectrumAnalyzer {
         }
 
         let count = SpectrumModel.bandCount
+        var rawBands = [Float](repeating: 0, count: count)
         for b in 0..<count {
             let lo = Int(2.0 * pow(200.0, Double(b) / Double(count)))
             let hi = max(lo + 1, Int(2.0 * pow(200.0, Double(b + 1) / Double(count))))
@@ -71,12 +75,16 @@ final class SpectrumAnalyzer {
             var v = (db + 70) / 55
             v += 0.18 * Float(b) / Float(count)          // lift the quieter high end a little
             v = min(max(v, 0), 1)
+            rawBands[b] = v
             if v > smoothed[b] {
                 smoothed[b] = v
             } else {
                 smoothed[b] = smoothed[b] * 0.82 + v * 0.18
             }
         }
+        let bass = rawBands[0..<4].max() ?? 0
+        let full = rawBands.reduce(0, +) / Float(count)
+        onLevels?(bass, full)
         onUpdate?(smoothed)
     }
 }

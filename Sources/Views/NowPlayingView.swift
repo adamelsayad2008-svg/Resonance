@@ -193,6 +193,16 @@ struct NowPlayingView: View {
                 Image(systemName: "waveform")
                     .foregroundStyle(mode == .visualizer ? theme.color : Color.white)
             }
+            if MusicHaptics.supported {
+                Spacer()
+                Button {
+                    Haptics.tap()
+                    player.hapticsEnabled.toggle()
+                } label: {
+                    Image(systemName: "hand.tap")
+                        .foregroundStyle(player.hapticsEnabled ? theme.color : Color.white)
+                }
+            }
             Spacer()
             Button { showSound = true } label: {
                 Image(systemName: "slider.horizontal.3")
